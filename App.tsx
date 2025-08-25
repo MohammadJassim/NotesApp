@@ -21,21 +21,45 @@ const Icon = ({ name, size, color }) => {
 };
 
 
+const exampleContent = `• **Milk**
+• _Eggs_
+• ~~Bread~~
+• Cheese
+
+1. **First item**
+2. _Second item_
+3. ~~Third item~~`;
+
+const createTestListNote = () => {
+  const testNote = {
+    id: 'test-list',
+    title: 'Test List Note',
+    content: '• **Milk**\n• _Eggs_\n• ~~Bread~~\n\n1. **First item**\n2. _Second item_\n3. ~~Third item~~',
+    time: '12:00 PM',
+    date: new Date().toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric'
+    }),
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  
+  setNotes([...notes, testNote]);
+};
+
 const App = () => {
   const [notes, setNotes] = useState([]);
   const [visible, setVisible] = useState(false);
   const [currentNote, setCurrentNote] = useState(null);
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
+  const [selection, setSelection] = useState({ start: 0, end: 0 });
+  const textInputRef = useRef(null);
   //const [menuVisible, setMenuVisible] = useState(false);
   const [menuVisible, setMenuVisible] = useState(false);
   const menuAnchorRef = useRef(null);  
   const [formatMenuVisible, setFormatMenuVisible] = useState(false);
-  const [isBold, setIsBold] = useState(false);
-  const [isItalic, setIsItalic] = useState(false);
-  const [isStrikethrough, setIsStrikethrough] = useState(false);
-  const [isList, setIsList] = useState(false);
-  const [isNumbered, setIsNumbered] = useState(false);
 
   // Load notes from storage on app start
   useEffect(() => {
@@ -46,49 +70,65 @@ const App = () => {
     setMenuVisible(prev => !prev); // Toggle instead of set true
   };
 
-// Helper function to ensure valid dates
-const ensureValidDate = (dateString) => {
-  try {
-    const date = new Date(dateString);
-    return isNaN(date.getTime()) ? new Date().toISOString() : dateString;
-  } catch {
-    return new Date().toISOString();
-  }
-};
-
-// Use this when loading notes
-const loadNotes = async () => {
-  try {
-    const savedNotes = await AsyncStorage.getItem('notes');
-    if (savedNotes) {
-      const parsedNotes = JSON.parse(savedNotes);
-      
-      // Fix any invalid dates
-      const validatedNotes = parsedNotes.map(note => ({
-        ...note,
-        createdAt: ensureValidDate(note.createdAt),
-        updatedAt: ensureValidDate(note.updatedAt)
-      }));
-      
-      setNotes(validatedNotes);
+  // Helper function to ensure valid dates
+  const ensureValidDate = (dateString) => {
+    try {
+      const date = new Date(dateString);
+      return isNaN(date.getTime()) ? new Date().toISOString() : dateString;
+    } catch {
+      return new Date().toISOString();
     }
-  } catch (error) {
-    console.error('Failed to load notes', error);
-  }
-};
+  };
+
+  // Use this when loading notes
+  const loadNotes = async () => {
+    useEffect(() => {
+      const checkDuplicateIDs = () => {
+        const ids = notes.map(note => note.id);
+        const duplicateIDs = ids.filter((id, index) => ids.indexOf(id) !== index);
+        
+        if (duplicateIDs.length > 0) {
+          console.log('Duplicate IDs found:', duplicateIDs);
+          console.log('All notes:', notes);
+        }
+      };
+      
+      checkDuplicateIDs();
+    }, [notes]);    
+    try {
+      const savedNotes = await AsyncStorage.getItem('notes');
+      if (savedNotes) {
+        const parsedNotes = JSON.parse(savedNotes);
+        
+        // Fix any invalid dates
+        const validatedNotes = parsedNotes.map(note => ({
+          ...note,
+          createdAt: ensureValidDate(note.createdAt),
+          updatedAt: ensureValidDate(note.updatedAt)
+        }));
+        
+        setNotes(validatedNotes);
+      }
+    } catch (error) {
+      console.error('Failed to load notes', error);
+    }
+  };
 
   const saveNote = async () => {
     try {
       const now = new Date();
       const dateStr = now.toLocaleDateString();
       const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const nanoseconds = (now.getMilliseconds() * 1000000).toString().padStart(9, '0');
+      const rand = Math.floor(Math.random() * (100 - 1 + 1)) + 1;  
+      const idTimeStr = now.toTimeString().slice(0, 8).replace(/:/g, '-');
         
       if (isNaN(now.getTime())) {
         throw new Error('Invalid date created');
       }
       
       const newNote = {
-        id: Date.now().toString(),
+        id: `${Date.now().toString()}-${idTimeStr}-${nanoseconds}-${rand}`,        
         title: title,
         content: content,
         date: formatDate(new Date()),
@@ -112,7 +152,7 @@ const loadNotes = async () => {
         Alert.alert('Success', 'Note updated successfully!');
       } else {
         updatedNotes.push({
-          id: newNote.date, //Date.now().toString(),
+          id: newNote.id, //Date.now().toString(),
           title: newNote.title,
           content: newNote.content ,
           date: dateStr,
@@ -140,41 +180,31 @@ const loadNotes = async () => {
     time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
-    isBold: isBold,
-    isItalic: isItalic,
-    isStrikethrough: isStrikethrough,
-    isList: isList,
-    isNumbered: isNumbered
   };  
 
   const resetForm = () => {
     setCurrentNote(null);
     setTitle('');
     setContent('');
-    setIsBold(false);
-    setIsList(false);
-    setIsNumbered(false);
   };
 
   const editNote = (note) => {
     setCurrentNote(note);
     setTitle(note.title);
     setContent(note.content);
-    setIsBold(note.isBold || false);
-    setIsList(note.isList || false);
-    setIsNumbered(note.isNumbered || false);
     setVisible(true);
   };
 
-  const deleteNote = async (id) => {
+  const deleteNote = async (noteId) => {
     try {
-      const updatedNotes = notes.filter(note => note.id !== id);
+      const updatedNotes = notes.filter(note => note.id !== noteId);
       setNotes(updatedNotes);
       await AsyncStorage.setItem('notes', JSON.stringify(updatedNotes));
     } catch (error) {
       console.error('Failed to delete note', error);
     }
   };
+
 
   // Utility function to format dates
 /*   const formatDate = (dateString: string) => {    
@@ -205,37 +235,6 @@ const loadNotes = async () => {
     }
   };    
 
-  // Group notes by date
-//  const groupedNotes = notes.reduce((acc, note) => {
-//    if (!acc[note.date]) {
-//      acc[note.date] = [];
-//    }
-//    acc[note.date].push(note);
-//    return acc;
-//  }, {});
-
-/*   const renderNotesByDate = () => {
-    const groupedNotes = notes.reduce((acc, note) => {
-      const dateKey = formatDate(note.createdAt);
-      if (!acc[dateKey]) {
-        acc[dateKey] = [];
-      }
-      acc[dateKey].push(note);
-      return acc;
-    }, {});
-  
-    return Object.entries(groupedNotes)
-      .sort(([dateA], [dateB]) => new Date(dateB) - new Date(dateA))
-      .map(([date, dateNotes]) => (
-        <CollapsibleDateGroup
-          key={date}
-          date={date}
-          notes={dateNotes}
-          onEdit={editNote}
-          onDelete={deleteNote}
-        />
-      ));
-  }; */
 
   const renderNotesByDate = () => {
     if (notes.length === 0) {
@@ -286,49 +285,233 @@ const loadNotes = async () => {
     }
     
     return <Text>{content}</Text>;
-  };
+  };  
 
-  const [selection, setSelection] = useState({ start: 0, end: 0 });
 
-  const applyFormattingToSelection = (formatType) => {
-    if (selection.start === selection.end) return;
+  const applyFormattingToSelection = (formatType) => {    
+    if (selection.start === selection.end) {
+      Alert.alert('No text selected', 'Please select some text to apply formatting');
+      return;
+    }
   
     const selectedText = content.substring(selection.start, selection.end);
+    console.log('Selected text:', selectedText);
+    
     let formattedText = '';
-    let newSelection = { start: selection.start, end: selection.end };
+    let newPosition = selection.end;
   
     switch (formatType) {
       case 'bold':
         formattedText = `**${selectedText}**`;
-        newSelection = { 
-          start: selection.start + 2, 
-          end: selection.end + 2 
-        };
+        newPosition += 4; // ** + **
         break;
       case 'italic':
         formattedText = `_${selectedText}_`;
-        newSelection = { 
-          start: selection.start + 1, 
-          end: selection.end + 1 
-        };
+        newPosition += 2; // _ + _
         break;
       case 'strikethrough':
         formattedText = `~~${selectedText}~~`;
-        newSelection = { 
-          start: selection.start + 2, 
-          end: selection.end + 2 
-        };
+        newPosition += 4; // ~~ + ~~
         break;
+      default:
+        return;
     }
   
     const newContent = 
-      content.substring(0, selection.start) +
-      formattedText +
+      content.substring(0, selection.start) + 
+      formattedText + 
       content.substring(selection.end);
-  
+    
+    console.log('New content:', newContent);
+    
     setContent(newContent);
-    // You might need to use a ref to set selection after state update
+    setSelection({ start: newPosition, end: newPosition });
+  };
+
+
+  const doesSelectionHaveFormatting = (content, selection, formatType) => {
+    if (selection.start === selection.end) return false;
+    
+    const selectedText = content.substring(selection.start, selection.end);
+    const lines = selectedText.split('\n').filter(line => line.trim() !== '');
+    
+    if (lines.length === 0) return false;
+    
+    // Check if ALL non-empty lines have the specified formatting
+    const allHaveFormatting = lines.every(line => {
+      const trimmedLine = line.trim();
+      if (formatType === 'bullet') {
+        return trimmedLine.startsWith('•');
+      } else {
+        return /^\d+\./.test(trimmedLine);
+      }
+    });
+    
+    console.log('Formatting detection:', {
+      selectedText,
+      lines,
+      formatType,
+      allHaveFormatting
+    });
+    
+    return allHaveFormatting;
+  };
+  
+
+  const applyListFormatting = (formatType) => {
+    console.log('=== SIMPLE & RELIABLE ===');
+    
+    if (selection.start === selection.end) {
+      // Handle cursor position only
+      const lines = content.split('\n');
+      const beforeCursor = content.substring(0, selection.start);
+      const currentLineIndex = beforeCursor.split('\n').length - 1;
+      let currentLine = lines[currentLineIndex] || '';
+      
+      // Remove any existing formatting first
+      let newLine = currentLine
+        .replace(/^•\s*/, '')
+        .replace(/^\d+\.\s*/, '')
+        .trimStart();
+      
+      // Add new formatting if not removing
+      if (!currentLine.trim().startsWith('•') && !/\d+\./.test(currentLine.trim())) {
+        const marker = formatType === 'bullet' ? '• ' : '1. ';
+        newLine = marker + newLine;
+      }
+      
+      lines[currentLineIndex] = newLine;
+      const newContent = lines.join('\n');
+      setContent(newContent);
+      
+    } else {
+      // Handle selected text - always remove first, then add if needed
+      const selectedText = content.substring(selection.start, selection.end);
+      const lines = selectedText.split('\n');
+      
+      // First remove any existing formatting
+      let formattedLines = lines.map(line => 
+        line.replace(/^•\s*/, '').replace(/^\d+\.\s*/, '').trimStart()
+      );
+      
+      // Then add new formatting if not all lines already had it
+      const hadFormatting = lines.some(line => 
+        line.trim().startsWith('•') || /^\d+\./.test(line.trim())
+      );
+      
+      if (!hadFormatting) {
+        formattedLines = formattedLines.map((line, index) => {
+          if (!line.trim()) return line;
+          return formatType === 'bullet' 
+            ? '• ' + line
+            : `${index + 1}. ` + line;
+        });
+      }
+      
+      const newContent = 
+        content.substring(0, selection.start) + 
+        formattedLines.join('\n') + 
+        content.substring(selection.end);
+      
+      setContent(newContent);
+    }
   };  
+
+
+  const applyBulletFormatting = () => {
+    console.log('Current selection:', selection);
+    console.log('Current content:', content);
+  
+    if (selection.start === selection.end) {
+      // No text selected - insert bullet at cursor position
+      const bulletMarker = '• ';
+      const newContent = 
+        content.substring(0, selection.start) + 
+        bulletMarker + 
+        content.substring(selection.start);
+      
+      setContent(newContent);
+      setSelection({ 
+        start: selection.start + bulletMarker.length, 
+        end: selection.start + bulletMarker.length 
+      });
+    } else {
+      // Text is selected - convert selected lines to bullets
+      const selectedText = content.substring(selection.start, selection.end);
+      const lines = selectedText.split('\n');
+      
+      const formattedLines = lines.map(line => {
+        const trimmedLine = line.trim();
+        if (!trimmedLine) return line; // Keep empty lines
+        return `• ${trimmedLine}`;
+      });
+      
+      const newContent = 
+        content.substring(0, selection.start) + 
+        formattedLines.join('\n') + 
+        content.substring(selection.end);
+      
+      setContent(newContent);
+    }
+  
+    // Refocus the text input
+    if (textInputRef.current) {
+      textInputRef.current.focus();
+    }
+  };
+
+
+  const getLastLine = (text) => {
+    const lines = text.split('\n');
+    return lines[lines.length - 1] || '';
+  };
+
+  
+  
+  const getCurrentLine = (text, cursorPosition) => {
+    const textBeforeCursor = text.substring(0, cursorPosition);
+    const lines = textBeforeCursor.split('\n');
+    return lines[lines.length - 1] || '';
+  };
+
+
+  //const [selection, setSelection] = useState({ start: 0, end: 0 });
+const handleContentChange = (newContent) => {
+  // Check if Enter was pressed
+  if (newContent.endsWith('\n') && newContent.length > content.length) {
+    const lines = newContent.split('\n');
+    const currentLineIndex = lines.length - 2;
+    const currentLine = lines[currentLineIndex] || '';
+    
+    // Check if pressing Enter on empty list item
+    const isEmptyBullet = currentLine.trim() === '•';
+    const isEmptyNumber = /^\d+\.$/.test(currentLine.trim());
+    
+    if (isEmptyBullet || isEmptyNumber) {
+      // Remove the list marker from the empty line
+      lines[currentLineIndex] = '';
+      setContent(lines.join('\n'));
+      return;
+    }
+    
+    // Check if pressing Enter on non-empty list item
+    const isBullet = currentLine.trim().startsWith('•');
+    const isNumbered = /^\d+\./.test(currentLine.trim());
+    
+    if (isBullet) {
+      setContent(newContent + '• ');
+      return;
+    }
+    
+    if (isNumbered) {
+      const numberMatch = currentLine.match(/^(\d+)\./);
+      setContent(newContent + `${parseInt(numberMatch[1]) + 1}. `);
+      return;
+    }
+  }
+  
+  setContent(newContent);
+};
 
   return (
     <Provider>
@@ -339,7 +522,7 @@ const loadNotes = async () => {
             <Appbar.Action 
               icon="menu"
               onPress={handleMenuToggle}
-              color="black"
+              color="black"              
             />
           </View>        
         <Menu
@@ -376,32 +559,6 @@ const loadNotes = async () => {
         {renderNotesByDate()}
       </ScrollView>      
 
-{/*         <ScrollView style={styles.content}>
-          {Object.entries(groupedNotes).map(([date, dateNotes]) => (
-            <View key={date} style={styles.dateGroup}>
-              <Text style={styles.dateHeader}>{date}</Text>
-              {dateNotes.map(note => (
-                <TouchableOpacity 
-                  key={note.id} 
-                  style={styles.noteCard}
-                  onPress={() => editNote(note)}
-                >
-                  <View style={styles.noteHeader}>
-                    <Text style={styles.noteTime}>{note.time}</Text>
-                    <TouchableOpacity onPress={() => deleteNote(note.id)}>
-                      <Icon name="delete" size={20} color="#888" />
-                    </TouchableOpacity>
-                  </View>
-                  {note.title && <Text style={[styles.noteTitle, note.isBold && styles.boldText]}>{note.title}</Text>}
-                  <View style={styles.noteContent}>
-                    {formatContent(note.content, note.isList, note.isNumbered)}
-                  </View>
-                </TouchableOpacity>
-              ))}
-            </View>
-          ))}
-        </ScrollView>
- */}
         <Modal
           animationType="slide"
           transparent={false}
@@ -419,36 +576,34 @@ const loadNotes = async () => {
                   <Appbar.Action 
                     icon="format-color-text" 
                     onPress={() => setFormatMenuVisible(true)} 
+                    color="#6200EE"
                   />
                 }>
-                <Menu.Item 
-                  onPress={() => {
-                    setIsBold(!isBold);
-                    setFormatMenuVisible(false);
-                  }} 
-                  title="Bold" 
-                  leadingIcon={isBold ? "check" : undefined}
-                />
+              <Menu.Item 
+                onPress={() => {
+                  applyFormattingToSelection('bold');
+                  setFormatMenuVisible(false);
+                }} 
+                title="Bold" 
+              />
                 <Divider />
                 <Menu.Item 
                   onPress={() => {
-                    setIsList(!isList);
-                    setIsNumbered(false);
+                    applyFormattingToSelection('italic');
                     setFormatMenuVisible(false);
                   }} 
-                  title="Bullet List" 
-                  leadingIcon={isList && !isNumbered ? "check" : undefined}
+                  title="Italic" 
                 />
                 <Menu.Item 
                   onPress={() => {
-                    setIsList(true);
-                    setIsNumbered(true);
+                    applyFormattingToSelection('strikethrough');
                     setFormatMenuVisible(false);
                   }} 
-                  title="Numbered List" 
-                  leadingIcon={isNumbered ? "check" : undefined}
-                />
-              </Menu>
+                  title="Strikethrough" 
+                />                
+                       
+              </Menu> 
+
               <Appbar.Action 
                 icon="content-save" 
                 onPress={saveNote} 
@@ -458,7 +613,7 @@ const loadNotes = async () => {
 
             <View style={styles.modalContent}>
               <TextInput
-                style={[styles.titleInput, isBold && styles.boldText]}
+                style={styles.titleInput} // REMOVE: isBold && styles.boldText
                 placeholder="Note Title (optional)"
                 value={title}
                 onChangeText={setTitle}
@@ -466,45 +621,16 @@ const loadNotes = async () => {
               
               <View style={styles.textAreaContainer}>
                 <FormatToolbar
-                  isBold={isBold}
-                  setIsBold={setIsBold}
-                  isItalic={isItalic}
-                  setIsItalic={setIsItalic}
-                  isStrikethrough={isStrikethrough}
-                  setIsStrikethrough={setIsStrikethrough}
-                  isList={isList}
-                  setIsList={setIsList}
-                  isNumbered={isNumbered}
-                  setIsNumbered={setIsNumbered}
                   onFormatSelection={applyFormattingToSelection}
+                  onListFormatting={applyListFormatting} // ← Add this new prop
                 />
 
                 <RichTextEditor
-                  value={content}
-                  onChangeText={setContent}
-                  onSelectionChange={setSelection}
+                  value={content} // Pass parent state
+                  onChangeText={handleContentChange} // Pass parent handler
+                  onSelectionChange={setSelection} // Pass parent setter
                 />
 
-{/*                 <LinedTextInput
-                    value={content}
-                    onChangeText={setContent}
-                    placeholder="Start typing..."
-                    isBold={isBold}
-                    isItalic={isItalic}
-                    style={[
-                      isBold && styles.boldText,
-                      isItalic && styles.italicText,
-                    ]}
-                  /> */}
-
-{/*                 <View style={styles.preview}>
-                    <Text style={styles.previewTitle}>Preview:</Text>
-                    {isList ? 
-                      renderListContent(content, isNumbered, isBold, isItalic, isStrikethrough) :
-                      renderFormattedText(content, isBold, isItalic, isStrikethrough)
-                    }
-                  </View>
-                </View>   */}    
                 {/* Ruled lines */}
                 {Array.from({ length: 20 }).map((_, i) => (
                   <View key={i} style={styles.line} />
@@ -525,252 +651,296 @@ const loadNotes = async () => {
             onPress={saveNote}
           >
             <Icon name="save" size={24} color="white" />
-          </TouchableOpacity>          
+          </TouchableOpacity>        
+            
         </Modal>
-      </View>
+      </View>      
     </Provider>
   );
 };
 
-const RichTextEditor = ({ value, onChangeText, onSelectionChange, isBold, isItalic, isStrikethrough }) => {
-  const [selection, setSelection] = useState({ start: 0, end: 0 });
-  const lineHeight = 24;
-  const numberOfLines = Math.max(20, Math.ceil((value?.split('\n').length || 1) + 5));
 
-  const handleSelectionChange = (event) => {
-    const { selection } = event.nativeEvent;
-    setSelection(selection);
-    onSelectionChange(selection);
-  };
+
+const RichTextEditor = ({ value, onChangeText, onSelectionChange }) => {
+  const textInputRef = useRef(null);
 
   return (
     <View style={styles.textInputContainer}>
-      {/* Background dotted lines */}
+      {/* Dotted lines background */}
       <View style={styles.linesContainer} pointerEvents="none">
-        {Array.from({ length: numberOfLines }).map((_, index) => (
-          <View 
-            key={index} 
-            style={[
-              styles.line,
-              { top: index * lineHeight + 8 }
-            ]} 
-          />
+        {Array.from({ length: 20 }).map((_, index) => (
+          <View key={index} style={[styles.line, { top: index * 24 + 8 }]} />
         ))}
       </View>
       
-      {/* TextInput overlay */}
       <TextInput
-        style={[
-          styles.textInput,
-          { lineHeight: lineHeight }
-        ]}
+        ref={textInputRef}
+        style={[styles.textInput, styles.linedTextInput]} //{styles.textInput}
         multiline
-        textAlignVertical="top"
+        placeholder="Start typing..."
         value={value}
         onChangeText={onChangeText}
-        onSelectionChange={handleSelectionChange}
-        placeholder="Start typing..."
+        onSelectionChange={(event) => {
+          console.log('Selection:', event.nativeEvent.selection);
+          onSelectionChange(event.nativeEvent.selection);
+        }}
+        textAlignVertical="top"
       />
     </View>
   );
 };
 
 const renderFormattedText = (text) => {
-  if (!text) return <Text style={styles.noteText}>No content</Text>;
-  if (typeof text !== 'string') return <Text style={styles.noteText}>Invalid content</Text>;
+  if (!text) return null;
 
-  const elements = [];
-  let lastIndex = 0;
-  
-  // Regex to find formatting patterns
-  const regex = /(\*\*.*?\*\*|_.*?_|~~.*?~~)/g;
-  let match;
-  
-  while ((match = regex.exec(text)) !== null) {
-    // Add text before the match
-    if (match.index > lastIndex) {
-      const plainText = text.substring(lastIndex, match.index);
+  const parseText = (input, styles = {}) => {
+    const elements = [];
+    let currentIndex = 0;
+    let buffer = '';
+
+    while (currentIndex < input.length) {
+      const remaining = input.slice(currentIndex);
+
+      // Check for the earliest formatting marker
+      const boldIndex = remaining.indexOf('**');
+      const italicIndex = remaining.indexOf('_');
+      const strikeIndex = remaining.indexOf('~~');
+
+      // Find the earliest marker
+      const markers = [
+        { index: boldIndex, type: 'bold', length: 2 },
+        { index: italicIndex, type: 'italic', length: 1 },
+        { index: strikeIndex, type: 'strike', length: 2 }
+      ].filter(marker => marker.index !== -1);
+
+      if (markers.length > 0) {
+        const earliestMarker = markers.reduce((earliest, current) => 
+          current.index < earliest.index ? current : earliest
+        );
+
+        // Add text before the marker
+        if (earliestMarker.index > 0) {
+          buffer += remaining.slice(0, earliestMarker.index);
+        }
+
+        // Push the buffer if it has content
+        if (buffer) {
+          elements.push(
+            <Text key={`${Date.now()}-${elements.length}`} style={styles}>
+              {buffer}
+            </Text>
+          );
+          buffer = '';
+        }
+
+        // Find the closing marker
+        const closingMarker = remaining.indexOf(
+          earliestMarker.type === 'bold' ? '**' : 
+          earliestMarker.type === 'italic' ? '_' : '~~',
+          earliestMarker.index + earliestMarker.length
+        );
+
+        if (closingMarker !== -1) {
+          // Extract the content between markers
+          const contentStart = earliestMarker.index + earliestMarker.length;
+          const content = remaining.slice(contentStart, closingMarker);
+          
+          // Create new style for nested formatting
+          const newStyle = {
+            ...styles,
+            ...(earliestMarker.type === 'bold' && { fontWeight: 'bold' }),
+            ...(earliestMarker.type === 'italic' && { fontStyle: 'italic' }),
+            ...(earliestMarker.type === 'strike' && { textDecorationLine: 'line-through' })
+          };
+
+          // Recursively parse nested formatting
+          const nestedElements = parseText(content, newStyle);
+          
+          elements.push(
+            <Text key={`${Date.now()}-${elements.length}`} style={newStyle}>
+              {nestedElements}
+            </Text>
+          );
+
+          currentIndex += closingMarker + earliestMarker.length;
+        } else {
+          // No closing marker found, treat as regular text
+          buffer += remaining.slice(0, earliestMarker.index + earliestMarker.length);
+          currentIndex += earliestMarker.index + earliestMarker.length;
+        }
+      } else {
+        // No more markers, add remaining text
+        buffer += remaining;
+        break;
+      }
+    }
+
+    // Add any remaining text in buffer
+    if (buffer) {
       elements.push(
-        <Text key={`plain-${lastIndex}`} style={styles.noteText}>
-          {plainText}
+        <Text key={`${Date.now()}-${elements.length}`} style={styles}>
+          {buffer}
         </Text>
       );
     }
-    
-    // Process the formatted text
-    const formattedText = match[0];
-    let content = '';
-    let style = styles.noteText;
-    
-    if (formattedText.startsWith('**') && formattedText.endsWith('**')) {
-      content = formattedText.slice(2, -2);
-      style = [styles.noteText, styles.boldText];
-    } else if (formattedText.startsWith('_') && formattedText.endsWith('_')) {
-      content = formattedText.slice(1, -1);
-      style = [styles.noteText, styles.italicText];
-    } else if (formattedText.startsWith('~~') && formattedText.endsWith('~~')) {
-      content = formattedText.slice(2, -2);
-      style = [styles.noteText, styles.strikethroughText];
-    } else {
-      content = formattedText; // Fallback
-    }
-    
-    elements.push(
-      <Text key={`formatted-${match.index}`} style={style}>
-        {content}
-      </Text>
-    );
-    
-    lastIndex = match.index + match[0].length;
-  }
-  
-  // Add remaining text
-  if (lastIndex < text.length) {
-    elements.push(
-      <Text key={`remaining-${lastIndex}`} style={styles.noteText}>
-        {text.substring(lastIndex)}
-      </Text>
-    );
-  }
-  
-  return <Text>{elements}</Text>;
-};
 
-
-const renderFormattedListContent = (content) => {
-  if (!content) return null;
-
-  const lines = content.split('\n');
-  const listItems = [];
-
-  lines.forEach((line, index) => {
-    const trimmedLine = line.trim();
-    
-    if (!trimmedLine) return; // Skip empty lines
-
-    // Check for bullet points
-    if (trimmedLine.startsWith('•') || trimmedLine.startsWith('- ')) {
-      const bullet = '•';
-      const itemText = trimmedLine.replace(/^(•|- )\s*/, '');
-      
-      listItems.push(
-        <View key={`bullet-${index}`} style={styles.listItem}>
-          <Text style={styles.listBullet}>{bullet}</Text>
-          {renderFormattedText(itemText)}
-        </View>
-      );
-    }
-    // Check for numbered lists
-    else if (/^\d+\./.test(trimmedLine)) {
-      const numberMatch = trimmedLine.match(/^(\d+)\./);
-      const number = numberMatch ? numberMatch[1] : '1';
-      const itemText = trimmedLine.replace(/^\d+\.\s*/, '');
-      
-      listItems.push(
-        <View key={`number-${index}`} style={styles.listItem}>
-          <Text style={styles.listNumber}>{number}.</Text>
-          {renderFormattedText(itemText)}
-        </View>
-      );
-    }
-    // Regular text (not a list item)
-    else {
-      listItems.push(
-        <View key={`text-${index}`} style={styles.listSpacing}>
-          {renderFormattedText(trimmedLine)}
-        </View>
-      );
-    }
-  });
-
-  return listItems;
-};
-
-
-const LinedTextInput = ({ 
-  value, 
-  onChangeText, 
-  placeholder, 
-  style, 
-  isBold, 
-  isItalic,
-  ...props 
-}) => {
-  const lineHeight = 24;
-  const [numberOfLines, setNumberOfLines] = useState(20);
-
-  const handleContentSizeChange = (event) => {
-    const contentHeight = event.nativeEvent.contentSize.height;
-    const visibleLines = Math.ceil(contentHeight / lineHeight);
-    setNumberOfLines(Math.max(20, visibleLines + 5));
+    return elements.length === 1 ? elements[0] : elements;
   };
 
-  return (
-    <View style={[styles.textInputContainer, style]}>
-      <View style={styles.linesContainer} pointerEvents="none">
-        {Array.from({ length: numberOfLines }).map((_, index) => (
-          <View 
-            key={index} 
-            style={[
-              styles.line,
-              { top: index * lineHeight + 8 }
-            ]} 
-          />
-        ))}
-      </View>
-      
-      <TextInput
-        style={[
-          styles.textInput,
-          isBold && styles.boldText,
-          isItalic && styles.italicText,
-          { lineHeight: lineHeight }
-        ]}
-        multiline
-        textAlignVertical="top"
-        value={value}
-        onChangeText={onChangeText}
-        onContentSizeChange={handleContentSizeChange}
-        placeholder={placeholder}
-        {...props}
-      />
-    </View>
-  );
+  return <Text>{parseText(text)}</Text>;
 };
 
+
+export const getPlainText = (text) => {
+  if (!text) return '';
+  
+  return text
+    .replace(/\*\*/g, '')
+    .replace(/_/g, '')
+    .replace(/~~/g, '');
+};
+
+
+  const renderFormattedListContent = (content) => {
+    if (!content) return null;
+
+    const lines = content.split('\n');
+    const listItems = [];
+
+    lines.forEach((line, index) => {
+      const trimmedLine = line.trim();
+      
+      if (!trimmedLine) return; // Skip empty lines
+
+      // Check for bullet points
+      if (trimmedLine.startsWith('•') || trimmedLine.startsWith('- ')) {
+        const bullet = '•';
+        const itemText = trimmedLine.replace(/^(•|- )\s*/, '');
+        
+        listItems.push(
+          <View key={`bullet-${index}`} style={styles.listItem}>
+            <Text style={styles.listBullet}>{bullet}</Text>
+            {renderFormattedText(itemText)}
+          </View>
+        );
+      }
+      // Check for numbered lists
+      else if (/^\d+\./.test(trimmedLine)) {
+        const numberMatch = trimmedLine.match(/^(\d+)\./);
+        const number = numberMatch ? numberMatch[1] : '1';
+        const itemText = trimmedLine.replace(/^\d+\.\s*/, '');
+        
+        listItems.push(
+          <View key={`number-${index}`} style={styles.listItem}>
+            <Text style={styles.listNumber}>{number}.</Text>
+            {renderFormattedText(itemText)}
+          </View>
+        );
+      }
+      // Regular text (not a list item)
+      else {
+        listItems.push(
+          <View key={`text-${index}`} style={styles.listSpacing}>
+            {renderFormattedText(trimmedLine)}
+          </View>
+        );
+      }
+    });
+
+    return listItems;
+  };
+
+  
+
+
+  const LinedTextInput = ({ 
+    value, 
+    onChangeText, 
+    placeholder, 
+    style, 
+    isBold, 
+    isItalic,
+    ...props 
+  }) => {
+    const lineHeight = 24;
+    const [numberOfLines, setNumberOfLines] = useState(20);
+
+    const handleContentSizeChange = (event) => {
+      const contentHeight = event.nativeEvent.contentSize.height;
+      const visibleLines = Math.ceil(contentHeight / lineHeight);
+      setNumberOfLines(Math.max(20, visibleLines + 5));
+    };
+
+    return (
+      <View style={[styles.textInputContainer, style]}>
+        <View style={styles.linesContainer} pointerEvents="none">
+          {Array.from({ length: numberOfLines }).map((_, index) => (
+            <View 
+              key={index} 
+              style={[
+                styles.line,
+                { top: index * lineHeight + 8 }
+              ]} 
+            />
+          ))}
+        </View>
+        
+        <TextInput
+          style={[
+            styles.textInput,
+            isBold && styles.boldText,
+            isItalic && styles.italicText,
+            { lineHeight: lineHeight }
+          ]}
+          multiline
+          textAlignVertical="top"
+          value={value}
+          onChangeText={onChangeText}
+          onContentSizeChange={handleContentSizeChange}
+          placeholder={placeholder}
+          {...props}
+        />
+      </View>
+    );
+  };
+
+//const displayDate = date === 'Invalid Date' ? 'Recent Notes' : date;
 
 const CollapsibleDateGroup = ({ date, notes, onEdit, onDelete }) => {
   const [isExpanded, setIsExpanded] = useState(false);
-  
-  // Clean the date for display
+
   const displayDate = date === 'Invalid Date' ? 'Recent Notes' : date;
 
   return (
     <View style={styles.dateGroup}>
+      {/* Date header */}
       <TouchableOpacity 
-        style={styles.dateHeader} 
         onPress={() => setIsExpanded(!isExpanded)}
+        style={styles.dateHeader}
       >
-        <View style={styles.dateHeaderLeft}>
-          <Icon 
-            name={isExpanded ? 'keyboard-arrow-down' : 'keyboard-arrow-right'} 
-            size={24} 
-            color="#666" 
-          />
-          <Text style={styles.dateText}>{displayDate}</Text>
-          <Text style={styles.noteCount}>({notes.length})</Text>
+        <View>
+          <Text style={styles.dateText}>{date}</Text>
         </View>
+        <Icon 
+          name={isExpanded ? 'expand-less' : 'expand-more'} 
+          size={24} 
+          color="#666" 
+        />
       </TouchableOpacity>
 
+      {/* Notes container with proper spacing */}
       {isExpanded && (
         <View style={styles.notesContainer}>
           {notes.map((note, index) => (
-            <NoteCard 
-              key={`${note.id}-${index}`} // Ensure unique key
-              note={note}
-              onEdit={onEdit}
-              onDelete={onDelete}
-            />
+            <View key={`${note.id}-${index}`} style={styles.noteCardWrapper}>
+              <NoteCard 
+                key={note.id}
+                note={note}
+                onEdit={() => onEdit(note)}
+                onDelete={() => onDelete(note.id)}
+                style={styles.noteCard} 
+              />
+            </View>
           ))}
         </View>
       )}
@@ -778,163 +948,115 @@ const CollapsibleDateGroup = ({ date, notes, onEdit, onDelete }) => {
   );
 };
 
-const NoteCard = ({ note, onEdit, onDelete }) => {
+
+const NoteCard = ({ note, onEdit, onDelete, style }) => {
   const [isExpanded, setIsExpanded] = useState(false);
 
-  const renderNoteContent = () => {
-    if (isExpanded) {
-      // Check if content has list markers
-      const hasListMarkers = note.content && (
-        note.content.includes('•') ||
-        note.content.includes('- ') ||
-        /^\d+\./.test(note.content)
-      );
-      
-      if (hasListMarkers) {
-        return renderFormattedListContent(note.content);
-      } else {
-        return renderFormattedText(note.content);
-      }
-    } else {
-      // Preview mode - show plain text without formatting markers
-      const previewText = note.content
-        ? note.content.replace(/\*\*|\_|~~/g, '')
-        : 'No content';
-      
-      return (
-        <Text 
-          style={styles.notePreview}
-          numberOfLines={2}
-          ellipsizeMode="tail"
-        >
-          {previewText}
-        </Text>
-      );
-    }
+  // Create a preview with limited characters but keep formatting
+  const getPreview = (content, maxLength = 100) => {
+    if (content.length <= maxLength) return content;
+    return content.substring(0, maxLength) + '...';
   };
 
   return (
-    <View style={styles.noteCard}>
-      {/* REMOVED DEBUG CODE - No red text anymore */}
-
+    <TouchableOpacity 
+      onPress={onEdit}
+      style={[styles.noteCard, style]}
+      activeOpacity={0.7}
+    >
+      {/* Note Header */}
       <View style={styles.noteHeader}>
         <Text style={styles.noteTime}>{note.time}</Text>
-        <TouchableOpacity onPress={() => onDelete(note.id)}>
+        <TouchableOpacity 
+          onPress={(e) => {
+            e.stopPropagation();
+            onDelete(note.id);
+          }}
+          style={styles.deleteButton}
+        >
           <Icon name="delete" size={20} color="#888" />
         </TouchableOpacity>
       </View>
 
-      <TouchableOpacity onPress={() => onEdit(note)} style={styles.noteContentTouchable}>
-        {note.title && (
-          <Text style={styles.noteTitle} numberOfLines={1}>
-            {note.title.replace(/\*\*|\_|~~/g, '')}
-          </Text>
+      {/* Note Content */}
+      {note.title && (
+        <Text style={styles.noteTitle} numberOfLines={1}>
+          {note.title.replace(/\*\*|\_|~~/g, '')}
+        </Text>
+      )}      
+      
+      <View style={styles.noteContent}>
+        {isExpanded ? (
+          renderFormattedText(note.content)
+        ) : (
+          <View style={styles.previewContainer}>
+            {renderFormattedText(getPreview(note.content))}
+          </View>
         )}
+      </View>
 
-        <View style={styles.noteContent}>
-          {renderNoteContent()}
-        </View>
+      {/* Expand/Collapse */}
+      <TouchableOpacity 
+        onPress={(e) => {
+          e.stopPropagation();
+          setIsExpanded(!isExpanded);
+        }}
+        style={styles.expandSection}
+      >
+        <Text style={styles.expandText}>
+          {isExpanded ? 'Show less' : 'Show more'}
+        </Text>
+      </TouchableOpacity>
+    </TouchableOpacity>
+  );
+};
+
+
+  const FormatToolbar = ({
+    onFormatSelection,
+    onListFormatting
+  }) => (
+    <View style={styles.toolbar}>
+      {/* Text Formatting Buttons */}
+      <TouchableOpacity 
+        onPress={() => onFormatSelection('bold')}
+        style={styles.toolButton}
+      >
+        <Icon name="format-bold" size={24} color="#333" />
       </TouchableOpacity>
 
-      <TouchableOpacity onPress={() => setIsExpanded(!isExpanded)} style={styles.expandSection}>
-        <View style={styles.expandIndicator}>
-          <Icon 
-            name={isExpanded ? 'expand-less' : 'expand-more'} 
-            size={16} 
-            color="#666" 
-          />
-          <Text style={styles.expandText}>
-            {isExpanded ? 'Show less' : 'Show more'}
-          </Text>
-        </View>
+      <TouchableOpacity 
+        onPress={() => onFormatSelection('italic')}
+        style={styles.toolButton}
+      >
+        <Icon name="format-italic" size={24} color="#333" />
+      </TouchableOpacity>
+
+      <TouchableOpacity 
+        onPress={() => onFormatSelection('strikethrough')}
+        style={styles.toolButton}
+      >
+        <Icon name="format-strikethrough" size={24} color="#333" />
+      </TouchableOpacity>
+
+      <View style={styles.separator} />
+
+      {/* List Formatting Buttons */}
+      <TouchableOpacity 
+        onPress={() => onListFormatting('bullet')}
+        style={styles.toolButton}
+      >
+        <Icon name="format-list-bulleted" size={24} color="#333" />
+      </TouchableOpacity>
+
+      <TouchableOpacity 
+        onPress={() => onListFormatting('number')}
+        style={styles.toolButton}
+      >
+        <Icon name="format-list-numbered" size={24} color="#333" />
       </TouchableOpacity>
     </View>
   );
-};
-
-const FormatToolbar = ({
-  isBold, setIsBold,
-  isItalic, setIsItalic,
-  isStrikethrough, setIsStrikethrough,
-  isList, setIsList,
-  isNumbered, setIsNumbered,
-  onFormatSelection // New prop for partial formatting
-}) => (
-  <View style={styles.toolbar}>
-    {/* Selection Formatting Buttons */}
-    <TouchableOpacity 
-      onPress={() => onFormatSelection('bold')}
-      style={styles.toolButton}
-    >
-      <Icon name="format-bold" size={24} color="#333" />
-    </TouchableOpacity>
-
-    <TouchableOpacity 
-      onPress={() => onFormatSelection('italic')}
-      style={styles.toolButton}
-    >
-      <Icon name="format-italic" size={24} color="#333" />
-    </TouchableOpacity>
-
-    <TouchableOpacity 
-      onPress={() => onFormatSelection('strikethrough')}
-      style={styles.toolButton}
-    >
-      <Icon name="format-strikethrough" size={24} color="#333" />
-    </TouchableOpacity>
-
-    <View style={styles.separator} />
-
-    {/* Global Formatting Buttons */}
-    <TouchableOpacity 
-      onPress={() => {
-        setIsList(!isList);
-        setIsNumbered(false);
-      }}
-      style={[styles.toolButton, isList && !isNumbered && styles.activeButton]}
-    >
-      <Icon name="format-list-bulleted" size={24} color={isList && !isNumbered ? '#6200EE' : '#333'} />
-    </TouchableOpacity>
-
-    <TouchableOpacity 
-      onPress={() => {
-        setIsList(true);
-        setIsNumbered(!isNumbered);
-      }}
-      style={[styles.toolButton, isNumbered && styles.activeButton]}
-    >
-      <Icon name="format-list-numbered" size={24} color={isNumbered ? '#6200EE' : '#333'} />
-    </TouchableOpacity>
-  </View>
-);
-
-/* const renderFormattedText = (text, isBold, isItalic, isStrikethrough) => {
-  return (
-    <Text style={[
-      styles.noteText,
-      isBold && styles.boldText,
-      isItalic && styles.italicText,
-      isStrikethrough && styles.strikethroughText
-    ]}>
-      {text}
-    </Text>
-  );
-}; */
-
-const renderListContent = (content, isNumbered, isBold, isItalic, isStrikethrough) => {
-  if (!content) return null;
-  
-  return content.split('\n')
-    .filter(line => line.trim() !== '')
-    .map((line, index) => (
-      <View key={index} style={styles.listItem}>
-        <Text style={styles.listBullet}>
-          {isNumbered ? `${index + 1}.` : '•'}
-        </Text>
-        {renderFormattedText(line, isBold, isItalic, isStrikethrough)}
-      </View>
-    ));
-};
 
 
 const styles = StyleSheet.create({
@@ -942,86 +1064,74 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#f1f1f1',
   },
+  toolbar: {
+    flexDirection: 'row',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#eee',
+    marginBottom: 10,
+  },
+  toolButton: {
+    padding: 8,
+    marginHorizontal: 4,
+  },
+  activeToolButton: {
+    backgroundColor: '#f0e6ff',
+    borderRadius: 4,
+  },
+  separator: {
+    width: 1,
+    backgroundColor: '#ddd',
+    marginHorizontal: 8,
+  },  
+  noteContent: {
+    marginBottom: 8,
+  },
+  previewContainer: {
+    maxHeight: 40, // Limit height for preview
+    overflow: 'hidden',
+  },
+  notePreview: {
+    fontSize: 14,
+    color: '#666',
+    lineHeight: 18,
+  },  
   content: {
     flex: 1,
     padding: 10,
   },
-  dateGroup: {
-    marginBottom: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: '#eee',
-  },
-  dateHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    backgroundColor: '#f9f9f9',
-  },
-  dateHeaderLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-  },
-  dateText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
-    marginLeft: 8,
-  },
-  noteCount: {
-    fontSize: 14,
-    color: '#666',
-    marginLeft: 8,
-  },
-  notesContainer: {
-    paddingHorizontal: 8,
-  },
-  noteCard: {
-    backgroundColor: 'white',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    minHeight: 120,
-  },
-  noteContentTouchable: {
-    flex: 1,
-  },
-  expandSection: {
-    borderTopWidth: 1,
-    borderTopColor: '#f0f0f0',
-    paddingTop: 8,
-    marginTop: 8,
-  },
-  deleteButton: {
-    padding: 4,
-  },
-  noteHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  noteTime: {
-    color: '#666',
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  noteContent: {
-    flex: 1,
-    marginBottom: 8,
-  },
   noteText: {
     fontSize: 14,
     lineHeight: 20,
-    color: '#333', // Normal text color
+    color: '#333',
   },
+  dateGroup: {
+    marginBottom: 8,
+  },
+  dateHeader: {
+    padding: 16,
+    backgroundColor: '#f9f9f9',
+    // This ensures only the header area is clickable
+  },
+  notesContainer: {
+    // This area should not interfere with header clicks
+    marginTop: 8,
+  },
+  debugSection: {
+    marginTop: 10,
+    padding: 10,
+    backgroundColor: '#f0f0f0',
+    borderRadius: 5,
+  },
+  debugText: {
+    fontSize: 12,
+    color: '#666',
+    fontFamily: 'monospace',
+  },
+  testButtons: {
+    marginTop: 10,
+    gap: 5,
+  },  
   boldText: {
     fontWeight: 'bold',
   },
@@ -1050,11 +1160,65 @@ const styles = StyleSheet.create({
   listSpacing: {
     marginBottom: 8,
   },
-  notePreview: {
+  regularText: {
+    marginBottom: 8,
+  },  
+  dateHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  dateText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+    marginLeft: 8,
+  },
+  listTextContainer: {
+    flex: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  noteCount: {
     fontSize: 14,
     color: '#666',
-    lineHeight: 18,
-  },  
+    marginLeft: 8,
+  },
+  noteCard: {
+    backgroundColor: 'white',
+    borderRadius: 12,
+    padding: 16, // This provides the inner padding
+    marginHorizontal: 8, // This provides the left/right spacing
+    marginBottom: 12,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+  },
+  noteContentTouchable: {
+    flex: 1,
+  },
+  expandSection: {
+    borderTopWidth: 1,
+    borderTopColor: '#f0f0f0',
+    paddingTop: 8,
+    marginTop: 8,
+  },
+  deleteButton: {
+    padding: 4,
+  },
+  noteHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  noteTime: {
+    color: '#666',
+    fontSize: 12,
+    fontWeight: '500',
+  },
   expandIndicator: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1066,7 +1230,7 @@ const styles = StyleSheet.create({
   expandText: {
     fontSize: 12,
     color: '#666',
-    marginLeft: 4,
+    textAlign: 'center',
   },
   listText: {
     marginLeft: 8,
@@ -1077,13 +1241,6 @@ const styles = StyleSheet.create({
   modalContent: {
     flex: 1,
     padding: 15,
-  },
-  titleInput: {
-    fontSize: 18,
-    marginBottom: 15,
-    paddingBottom: 5,
-    borderBottomWidth: 1,
-    borderBottomColor: '#eee',
   },
   textAreaContainer: {
     flex: 1,
@@ -1098,13 +1255,35 @@ const styles = StyleSheet.create({
   },
   textInputContainer: {
     flex: 1,
-    position: 'relative',
     backgroundColor: 'white',
     borderWidth: 1,
     borderColor: '#ddd',
     borderRadius: 8,
     marginBottom: 16,
     overflow: 'hidden',
+  },
+  linedTextInput: {
+    backgroundColor: 'transparent',
+    backgroundImage: 'linear-gradient(to bottom, #e0e0e0 1px, transparent 1px)',
+    backgroundSize: '100% 24px', // Match your line height
+    padding: 12,
+    paddingTop: 8,
+    fontSize: 16,
+    lineHeight: 24, // Must match backgroundSize line height
+  },
+  textInput: {
+    flex: 1,
+    fontSize: 16,
+    padding: 12,
+    paddingTop: 8,
+    textAlignVertical: 'top',
+  },  
+  titleInput: {
+    fontSize: 18,
+    marginBottom: 15,
+    paddingBottom: 5,
+    borderBottomWidth: 1,
+    borderBottomColor: '#eee',
   },
   linesContainer: {
     position: 'absolute',
@@ -1122,15 +1301,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#e0e0e0',
     borderStyle: 'dotted',
-  },
-  textInput: {
-    flex: 1,
-    fontSize: 16,
-    padding: 12,
-    paddingTop: 8,
-    textAlignVertical: 'top',
-    zIndex: 1,
-    backgroundColor: 'transparent',
   },
   dateTimeText: {
     marginTop: 10,
@@ -1164,26 +1334,6 @@ const styles = StyleSheet.create({
     elevation: 4,
     zIndex: 100,
   },  
-  toolbar: {
-    flexDirection: 'row',
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: '#eee',
-    marginBottom: 10,
-  },
-  toolButton: {
-    padding: 8,
-    marginHorizontal: 4,
-  },
-  activeToolButton: {
-    backgroundColor: '#f0e6ff',
-    borderRadius: 4,
-  },
-  separator: {
-    width: 1,
-    backgroundColor: '#ddd',
-    marginHorizontal: 8,
-  },
   editorContainer: {
     flex: 1,
     padding: 16,
