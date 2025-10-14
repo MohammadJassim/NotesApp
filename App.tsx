@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, Modal,
 import { Appbar, Button, Menu, Divider, Provider, Checkbox } from 'react-native-paper';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { FAB } from 'react-native-paper';
 
 const Icon = ({ name, size, color }) => {
   const [fontLoaded, setFontLoaded] = useState(false);
@@ -66,6 +67,23 @@ const App = () => {
     loadNotes();
   }, []);
 
+
+  // Check for duplicate IDs in a separate useEffect
+  useEffect(() => {
+    const checkDuplicateIDs = () => {
+      const ids = notes.map(note => note.id);
+      const duplicateIDs = ids.filter((id, index) => ids.indexOf(id) !== index);
+      
+      if (duplicateIDs.length > 0) {
+        console.log('Duplicate IDs found:', duplicateIDs);
+        console.log('All notes:', notes);
+      }
+    };
+    
+    checkDuplicateIDs();
+  }, [notes]);
+
+
   const handleMenuToggle = () => {
     setMenuVisible(prev => !prev); // Toggle instead of set true
   };
@@ -80,8 +98,42 @@ const App = () => {
     }
   };
 
-  // Use this when loading notes
   const loadNotes = async () => {
+    try {
+      const savedNotes = await AsyncStorage.getItem('notes');
+      if (savedNotes) {
+        const parsedNotes = JSON.parse(savedNotes);
+        
+        // Fix any invalid dates
+        const validatedNotes = parsedNotes.map(note => ({
+          ...note,
+          createdAt: ensureValidDate(note.createdAt),
+          updatedAt: ensureValidDate(note.updatedAt)
+        }));
+        
+        setNotes(validatedNotes);
+      }
+    } catch (error) {
+      console.error('Failed to load notes', error);
+    }
+  };  
+
+
+  // Make sure you also have a save function that saves when notes change
+  useEffect(() => {
+    const saveNotes = async () => {
+      try {
+        await AsyncStorage.setItem('notes', JSON.stringify(notes));
+      } catch (error) {
+        console.error('Failed to save notes', error);
+      }
+    };
+
+    saveNotes();
+  }, [notes]); // This will save notes whenever they change  
+
+  // Use this when loading notes
+/*   const loadNotes = async () => {
     useEffect(() => {
       const checkDuplicateIDs = () => {
         const ids = notes.map(note => note.id);
@@ -112,7 +164,7 @@ const App = () => {
     } catch (error) {
       console.error('Failed to load notes', error);
     }
-  };
+  }; */
 
   const saveNote = async () => {
     try {
@@ -558,6 +610,18 @@ const handleContentChange = (newContent) => {
       <ScrollView style={styles.container}>
         {renderNotesByDate()}
       </ScrollView>      
+      
+          {/* Floating Add Button */}
+          <TouchableOpacity 
+            style={styles.floatingButton}
+            onPress={() => {
+              setMenuVisible(false);
+              setVisible(true);
+              resetForm();
+            }}
+          >
+            <Icon name="add" size={24} color="white" />
+          </TouchableOpacity>        
 
         <Modal
           animationType="slide"
