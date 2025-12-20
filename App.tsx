@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, Modal, FlatList, Alert } from 'react-native';
 import { Appbar, Button, Menu, Divider, Provider, Checkbox } from 'react-native-paper';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
@@ -61,6 +61,9 @@ const App = () => {
   const [menuVisible, setMenuVisible] = useState(false);
   const menuAnchorRef = useRef(null);  
   const [formatMenuVisible, setFormatMenuVisible] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isSearching, setIsSearching] = useState(false);
+
 
   // Load notes from storage on app start
   useEffect(() => {
@@ -277,6 +280,7 @@ const App = () => {
       
       // Format to en-GB (DD Month YYYY)
       return date.toLocaleDateString('en-GB', {
+        weekday: 'short', 
         day: 'numeric',
         month: 'long',
         year: 'numeric'
@@ -288,7 +292,7 @@ const App = () => {
   };    
 
 
-  const renderNotesByDate = () => {
+  const renderNotesByDate = (notesToRender) => {
     if (notes.length === 0) {
       return (
         <View style={styles.emptyState}>
@@ -299,9 +303,13 @@ const App = () => {
     }
   
     // Sort all notes by creation date (newest first)
-    const sortedNotes = [...notes].sort((a, b) => 
+/*     const sortedNotes = [...notes].sort((a, b) => 
       new Date(b.createdAt) - new Date(a.createdAt)
-    );
+    ); */
+
+    const sortedNotes = notesToRender.sort((a, b) => 
+      new Date(b.createdAt) - new Date(a.createdAt)
+    );    
   
     // Group by date
     const groupedNotes = sortedNotes.reduce((acc, note) => {
@@ -310,7 +318,26 @@ const App = () => {
       acc[dateKey].push(note);
       return acc;
     }, {});
-  
+
+
+  // Convert to array and render with ScrollView
+ /*  return (
+    <ScrollView 
+      style={styles.scrollView}
+      contentContainerStyle={styles.scrollContent}
+      showsVerticalScrollIndicator={true}
+    >
+      {Object.entries(groupedNotes).map(([date, dateNotes]) => (
+        <CollapsibleDateGroup
+          key={date}
+          date={date}
+          notes={dateNotes}
+          onEdit={editNote}
+          onDelete={deleteNote}
+        />
+      ))}
+    </ScrollView>
+  );    */ 
     // Convert to array and render
     return Object.entries(groupedNotes).map(([date, dateNotes]) => (
       <CollapsibleDateGroup
@@ -565,51 +592,113 @@ const handleContentChange = (newContent) => {
   setContent(newContent);
 };
 
+  // Filter notes based on search query (now includes title and content)
+  const filteredNotes = useMemo(() => {
+    if (!searchQuery.trim()) {
+      return notes;
+    }
+    
+    const query = searchQuery.toLowerCase();
+    
+    return notes.filter(note => {
+      // Search in title (if it exists)
+      const titleMatch = note.title && note.title.toLowerCase().includes(query);
+      
+      // Search in content
+      const contentMatch = note.content.toLowerCase().includes(query);
+      
+      // Return true if either title or content matches
+      return titleMatch || contentMatch;
+    });
+  }, [notes, searchQuery]);
+
+const toggleSearch = () => {
+  if (isSearching) {
+    setSearchQuery(''); // Clear search when closing
+  }
+  setIsSearching(!isSearching);
+};
+
   return (
     <Provider>
-      <View style={styles.container}>
+    <View style={styles.container}>
+      {/* Header with Integrated Search */}
       <Appbar.Header>
         <Appbar.Content title="Notes App" />
-          <View ref={menuAnchorRef} collapsable={false}>
-            <Appbar.Action 
-              icon="menu"
-              onPress={handleMenuToggle}
-              color="black"              
-            />
-          </View>        
-        <Menu
-          visible={menuVisible}
-          onDismiss={() => setMenuVisible(false)}
-          anchor={
-            <Appbar.Action 
-              icon="menu" 
-              onPress={() => setMenuVisible(true)} 
-              color="white"
-            />
-          }>
-          <Menu.Item 
-            onPress={() => {
-              setMenuVisible(false);
-              setVisible(true);
-              resetForm();
-            }} 
-            title="Add Note" 
-            leadingIcon={() => <Icon name="add" size={20} />}
-          />
-          <Menu.Item 
-            onPress={() => {
-              setMenuVisible(false);
-              // Add any view all notes logic here
-            }} 
-            title="View All Notes"
-            leadingIcon={() => <Icon name="list" size={20} />}
-          />
-        </Menu>
+
+        <View style={styles.header}>
+          <View style={styles.headerLeft}>
+            <Text style={styles.headerTitle}>NotesApp</Text>
+            <Text style={styles.notesCount}>({filteredNotes.length})</Text>
+          </View>
+          
+          <View style={styles.headerRight}>
+            {isSearching ? (
+              <View style={styles.searchContainer}>
+                <Icon name="search" size={20} color="#666" style={styles.searchIcon} />
+                <TextInput
+                  style={styles.searchInput}
+                  placeholder="Search notes..."
+                  value={searchQuery}
+                  onChangeText={(text) => {
+                    console.log('⌨️ Search input changed:', text);
+                    setSearchQuery(text);
+                  }}
+                  autoFocus={true}
+                  clearButtonMode="while-editing"
+                />
+                <TouchableOpacity onPress={toggleSearch} style={styles.closeButton}>
+                  <Icon name="close" size={20} color="#666" />
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity onPress={toggleSearch} style={styles.searchButton}>
+                <Icon name="search" size={24} color="#6200ee" />
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
       </Appbar.Header>
 
-      <ScrollView style={styles.container}>
-        {renderNotesByDate()}
-      </ScrollView>      
+
+      {/* Notes Content */}
+      <ScrollView 
+        style={styles.scrollView}
+        contentContainerStyle={styles.scrollContent}
+      >      
+        <View style={styles.notesContainer}>
+          {filteredNotes.length === 0 ? (
+            <View style={styles.emptyState}>
+              {searchQuery ? (
+                <>
+                  <Icon name="search-off" size={48} color="#ccc" />
+                  <Text style={styles.emptyText}>No notes found</Text>
+                  <Text style={styles.emptySubtext}>
+                    No notes match "{searchQuery}"
+                  </Text>
+                  <TouchableOpacity 
+                    style={styles.clearSearchButton}
+                    onPress={() => setSearchQuery('')}
+                  >
+                    <Text style={styles.clearSearchText}>Clear search</Text>
+                  </TouchableOpacity>
+                </>
+              ) : (
+                <>
+                  <Icon name="note-add" size={48} color="#ccc" />
+                  <Text style={styles.emptyText}>No notes yet</Text>
+                  <Text style={styles.emptySubtext}>
+                    Tap the + button to create your first note
+                  </Text>
+                </>
+              )}
+            </View>
+          ) : (
+            // Call your render function with filtered notes
+            renderNotesByDate(filteredNotes)
+          )}
+        </View>  
+      </ScrollView>    
       
           {/* Floating Add Button */}
           <TouchableOpacity 
@@ -1123,11 +1212,69 @@ const NoteCard = ({ note, onEdit, onDelete, style }) => {
   );
 
 
-const styles = StyleSheet.create({
+  const integratedStyles = {
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      padding: 10,
+      backgroundColor: 'white',
+      elevation: 2,
+    },
+    searchContainerIntegrated: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: '#f5f5f5',
+      paddingHorizontal: 12,
+      borderRadius: 8,
+      marginRight: 12,
+    },
+    searchInputIntegrated: {
+      flex: 1,
+      paddingVertical: 8,
+      fontSize: 16,
+      color: '#333',
+    },
+    notesCount: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: '#6200ee',
+      backgroundColor: '#f0e6ff',
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      borderRadius: 12,
+    },
+  };  
+
+const styles = StyleSheet.create({  
   container: {
     flex: 1,
-    backgroundColor: '#f1f1f1',
+    backgroundColor: '#f5f5f5',
   },
+  noteTitle: {
+    fontSize: 18,
+    fontWeight: '600', 
+    color: '#000',
+    fontFamily: 'sans-serif-medium',
+    lineHeight: 24,
+    marginBottom: 4,
+  },
+  noteContent: {
+    fontSize: 16,
+    fontWeight: '400',
+    color: '#000',
+    fontFamily: 'Lora',
+    lineHeight: 22,
+  },
+  sectionHeader: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#fff',
+    fontFamily: 'sans-serif-medium',
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+    marginBottom: 4,
+  },  
   toolbar: {
     flexDirection: 'row',
     paddingVertical: 8,
@@ -1145,41 +1292,45 @@ const styles = StyleSheet.create({
   },
   separator: {
     width: 1,
-    backgroundColor: '#ddd',
+    backgroundColor: '#ccc',
     marginHorizontal: 8,
   },  
-  noteContent: {
-    marginBottom: 8,
-  },
   previewContainer: {
     maxHeight: 40, // Limit height for preview
     overflow: 'hidden',
+    fontFamily: 'Roboto',
   },
   notePreview: {
     fontSize: 14,
     color: '#666',
     lineHeight: 18,
+    fontFamily: 'serif',
   },  
   content: {
     flex: 1,
-    padding: 10,
+    padding: 20,
   },
   noteText: {
     fontSize: 14,
     lineHeight: 20,
-    color: '#333',
+    color: '#ccc',
+    fontFamily: 'sans-serif-medium',
   },
   dateGroup: {
-    marginBottom: 8,
+    marginBottom: 2,
+    fontFamily: 'Roboto',
   },
   dateHeader: {
     padding: 16,
-    backgroundColor: '#f9f9f9',
+    backgroundColor: '#b0c4de',      
+    //opacity: 0.8,      
     // This ensures only the header area is clickable
   },
   notesContainer: {
     // This area should not interfere with header clicks
-    marginTop: 8,
+    marginTop: 6,
+    backgroundColor: '#fffaf0',
+    //opacity: 0.9,
   },
   debugSection: {
     marginTop: 10,
@@ -1235,8 +1386,9 @@ const styles = StyleSheet.create({
   dateText: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#333',
+    color: '#191970',
     marginLeft: 8,
+    fontFamily: 'sans-serif-medium',
   },
   listTextContainer: {
     flex: 1,
@@ -1249,16 +1401,18 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
   noteCard: {
-    backgroundColor: 'white',
+    backgroundColor: '#fff',
     borderRadius: 12,
+    color: '#334',
     padding: 16, // This provides the inner padding
     marginHorizontal: 8, // This provides the left/right spacing
-    marginBottom: 12,
+    marginBottom: 6,
     elevation: 2,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 4,
+    fontFamily: 'sans-serif-thin',
   },
   noteContentTouchable: {
     flex: 1,
@@ -1277,25 +1431,78 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 8,
+    fontFamily: 'sans-serif-black',
   },
   noteTime: {
-    color: '#666',
+    color: '#000',
     fontSize: 12,
     fontWeight: '500',
+    fontFamily: 'sans-serif-medium',
   },
   expandIndicator: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingTop: 8,
+    paddingTop: 10,
     borderTopWidth: 1,
     borderTopColor: '#f0f0f0',
   },
   expandText: {
     fontSize: 12,
-    color: '#666',
+    color: '#0000cd',    
+    alignSelf: 'center',
+    justifyContent: 'center',
+    fontFamily: 'sans-serif-condensed',
+  },
+  showMoreContainer: {
+    alignItems: 'center',
+    marginTop: 12,
+  },
+  
+  showMoreButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    backgroundColor: 'transparent',
+  },
+  
+  showMoreText: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#2563eb', // Blue color
+    marginRight: 4,
+  },
+  
+  showMoreIcon: {
+    fontSize: 12,
+    color: '#2563eb', // Blue color
+    fontWeight: 'bold',
+  },
+  
+  // Solution 3: Simple Show More Button
+  simpleShowMoreButton: {
+    alignSelf: 'center',
+    marginTop: 12,
+    paddingVertical: 6,
+    paddingHorizontal: 20,
+  },
+  
+  simpleShowMoreText: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#2563eb', // Blue color
     textAlign: 'center',
   },
+  
+  // Expanded Content
+  expandedContent: {
+    marginTop: 16,
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: '#e2e8f0',
+  },  
   listText: {
     marginLeft: 8,
   },
@@ -1412,12 +1619,6 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     marginBottom: 8,
   },  
-  noteTitle: {
-    fontSize: 16,
-    fontWeight: '500',
-    marginBottom: 6,
-    color: '#333',
-  },
   emptyState: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -1433,6 +1634,82 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#999',
     textAlign: 'center',
+  },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 8,    
+    elevation: 3,
+    shadowColor: '#fff',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 3,
+    fontFamily: 'serif',
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#333',
+  },
+  notesCount: {
+    fontSize: 14,
+    color: '#666',
+    marginLeft: 8,
+    backgroundColor: '#f0f0f0',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 10,
+  },
+  headerRight: {
+    flex: 1,
+    marginLeft: 16,
+  },
+  searchContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f1f1f1',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    height: 40,
+  },
+  searchIcon: {
+    marginRight: 8,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 16,
+    color: '#333',
+    paddingVertical: 0,
+  },
+  closeButton: {
+    padding: 4,
+    marginLeft: 8,
+  },
+  searchButton: {
+    padding: 4,
+    alignSelf: 'flex-end',
+  },
+  clearSearchButton: {
+    backgroundColor: '#6200ee',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 6,
+  },
+  clearSearchText: {
+    color: 'white',
+    fontWeight: '600',
+  },
+  fab: {
+    position: 'absolute',
+    margin: 16,
+    right: 0,
+    bottom: 0,
+    backgroundColor: '#6200ee',
   },  
 
 });
